@@ -82,12 +82,36 @@ describe("searchStories", () => {
     expect(url.pathname).toBe("/api/v1/search_by_date");
   });
 
-  it("returns empty result on fetch error", async () => {
+  it("rejects on an HTTP error rather than returning an empty result", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
       new Response(null, { status: 500 })
     );
 
-    const result = await searchStories({ query: "fail" });
+    await expect(searchStories({ query: "fail" })).rejects.toThrow(
+      "Search failed (500)"
+    );
+  });
+
+  it("rejects when the network is offline", async () => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(
+      new TypeError("Failed to fetch")
+    );
+
+    await expect(searchStories({ query: "fail" })).rejects.toThrow();
+  });
+
+  it("returns an empty result for a successful search with no hits", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      mockResponse({
+        hits: [],
+        nbHits: 0,
+        nbPages: 0,
+        page: 0,
+        hitsPerPage: 20,
+      })
+    );
+
+    const result = await searchStories({ query: "zzzz" });
 
     expect(result.hits).toEqual([]);
     expect(result.nbHits).toBe(0);
