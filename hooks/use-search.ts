@@ -43,6 +43,8 @@ export const useSearch = ({
     getNextPageParam: (lastPage) =>
       lastPage.page + 1 < lastPage.nbPages ? lastPage.page + 1 : undefined,
     initialPageParam: 0,
+    networkMode: "always",
+    retry: false,
     enabled: enabled && query.length > 0,
   });
 
