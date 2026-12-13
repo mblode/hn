@@ -32,8 +32,15 @@ export const SearchResults = ({ query, sort }: SearchResultsProps) => {
   const { searches, addSearch, removeSearch, clearHistory } =
     useSearchHistory();
 
-  const { results, isLoading, hasNextPage, fetchNextPage, isFetchingNextPage } =
-    useSearch({ query, sort, enabled: query.length > 0 });
+  const {
+    results,
+    isLoading,
+    hasNextPage,
+    fetchNextPage,
+    isFetchingNextPage,
+    isError,
+    retry,
+  } = useSearch({ query, sort, enabled: query.length > 0 });
   const resultIds = useMemo(
     () => results.map((result) => result.id),
     [results]
@@ -53,7 +60,7 @@ export const SearchResults = ({ query, sort }: SearchResultsProps) => {
   }, [fetchNextPage]);
 
   const { scrollRef, sentinelRef } = useInfiniteScroll({
-    enabled: !showButton,
+    enabled: !(showButton || isError),
     fetchNextPage: autoLoadNextPage,
     hasNextPage,
     isFetchingNextPage,
@@ -199,7 +206,17 @@ export const SearchResults = ({ query, sort }: SearchResultsProps) => {
             </div>
           </div>
         )}
-        {!isLoading && query && results.length === 0 && (
+        {!isLoading && query && results.length === 0 && isError && (
+          <div className="flex flex-col items-center justify-center gap-3 p-8">
+            <p className="text-muted-foreground">
+              Search failed. Check your connection and try again.
+            </p>
+            <Button onClick={retry} type="button" variant="outline">
+              Retry
+            </Button>
+          </div>
+        )}
+        {!isLoading && query && results.length === 0 && !isError && (
           <div className="flex items-center justify-center p-8">
             <p className="text-muted-foreground">
               No results found for &ldquo;{query}&rdquo;
@@ -233,7 +250,17 @@ export const SearchResults = ({ query, sort }: SearchResultsProps) => {
                 </div>
               </div>
             )}
-            {showButton && hasNextPage && !isFetchingNextPage && (
+            {isError && !isFetchingNextPage && (
+              <div className="flex flex-col items-center justify-center gap-3 py-4">
+                <p className="text-muted-foreground text-sm">
+                  Couldn&apos;t load more results.
+                </p>
+                <Button onClick={retry} type="button" variant="outline">
+                  Retry
+                </Button>
+              </div>
+            )}
+            {!isError && showButton && hasNextPage && !isFetchingNextPage && (
               <div className="flex items-center justify-center py-4">
                 <Button
                   onClick={handleLoadMore}

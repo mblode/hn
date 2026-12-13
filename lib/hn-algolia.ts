@@ -62,7 +62,7 @@ export const searchStories = async (
 
   const res = await fetch(url.toString());
   if (!res.ok) {
-    return { hits: [], nbHits: 0, nbPages: 0, page: 0, hitsPerPage };
+    throw new Error(`Search failed (${res.status})`);
   }
 
   const data: AlgoliaResponse = await res.json();
