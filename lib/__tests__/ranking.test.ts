@@ -399,6 +399,78 @@ describe("rankCandidates", () => {
     });
   });
 
+  // Stricter versions of the cases above, written so a tie or a reversed
+  // sign cannot pass: the story that should win is listed last.
+  describe("order-independent checks", () => {
+    it("decay: an old like outweighs nothing, a recent one wins", () => {
+      const now = Date.now();
+      const events: UserEvent[] = [
+        makeEvent({
+          by: "old-author",
+          postId: 98,
+          timestamp: now - 3 * 86_400_000,
+          type: "like",
+        }),
+        makeEvent({
+          by: "recent-author",
+          postId: 99,
+          timestamp: now,
+          type: "like",
+        }),
+      ];
+      const candidates = [
+        makeStory({ by: "old-author", id: 1, score: 200 }),
+        makeStory({ by: "recent-author", id: 2, score: 200 }),
+      ];
+      expect(rankCandidates(candidates, events).map((s) => s.id)).toEqual([
+        2, 1,
+      ]);
+    });
+
+    it("short dwell on an author pushes their story down", () => {
+      const events: UserEvent[] = [
+        makeEvent({ by: "skimmed", dwellMs: 500, postId: 98, type: "dwell" }),
+      ];
+      const candidates = [
+        makeStory({ by: "skimmed", id: 1, score: 200, url: "https://a.com/1" }),
+        makeStory({ by: "other", id: 2, score: 200, url: "https://b.com/2" }),
+      ];
+      expect(rankCandidates(candidates, events).map((s) => s.id)).toEqual([
+        2, 1,
+      ]);
+    });
+
+    it("skip penalises the skipped story only", () => {
+      const events: UserEvent[] = [
+        makeEvent({ postId: 1, score: 0, type: "skip" }),
+      ];
+      const candidates = [
+        makeStory({ by: "a", id: 1, score: 200 }),
+        makeStory({ by: "b", id: 2, score: 150 }),
+      ];
+      expect(rankCandidates(candidates, events).map((s) => s.id)).toEqual([
+        2, 1,
+      ]);
+    });
+
+    it("diversity: every 5th slot goes to an unseen author and domain", () => {
+      const same = Array.from({ length: 9 }, (_, i) =>
+        makeStory({
+          by: "alice",
+          id: i + 1,
+          score: 900 - i,
+          url: `https://a.com/${i}`,
+        })
+      );
+      const fresh = [
+        makeStory({ by: "bob", id: 20, score: 10, url: "https://b.com/1" }),
+        makeStory({ by: "carol", id: 21, score: 5, url: "https://c.com/1" }),
+      ];
+      const ids = rankCandidates([...same, ...fresh], []).map((s) => s.id);
+      expect(ids).toEqual([1, 2, 3, 4, 5, 20, 6, 7, 8, 9, 21]);
+    });
+  });
+
   describe("combined scenarios", () => {
     it("stacks author + domain + keyword boosts above baseline", () => {
       const events: UserEvent[] = [

@@ -184,16 +184,20 @@ export async function hnPostComment(
     redirect: "manual",
   });
 
-  if (response.status === 302 || response.ok) {
+  if (response.status === 302) {
     return { success: true };
   }
 
+  // HN answers "You're posting too fast" with a 200 page, not an error code.
   const html = await response.text();
   if (html.includes("too fast")) {
     return {
       success: false,
       error: "You're posting too fast. Please wait a bit.",
     };
+  }
+  if (response.ok) {
+    return { success: true };
   }
   return { success: false, error: "Failed to post comment." };
 }
@@ -247,16 +251,20 @@ export async function hnSubmitStory(
     redirect: "manual",
   });
 
-  if (response.status === 302 || response.ok) {
+  if (response.status === 302) {
     return { success: true };
   }
 
+  // HN answers "You're submitting too fast" with a 200 page, not an error code.
   const html = await response.text();
   if (html.includes("too fast")) {
     return {
       success: false,
       error: "You're submitting too fast. Please wait.",
     };
+  }
+  if (response.ok) {
+    return { success: true };
   }
   return { success: false, error: "Failed to submit story." };
 }

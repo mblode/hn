@@ -14,7 +14,14 @@ export async function POST(request: Request) {
   }
 
   const body = await request.json().catch(() => null);
-  if (!(body?.parentId && body?.text?.trim())) {
+  if (
+    !(
+      Number.isSafeInteger(body?.parentId) &&
+      body.parentId > 0 &&
+      typeof body.text === "string" &&
+      body.text.trim()
+    )
+  ) {
     return NextResponse.json(
       { success: false, error: "parentId and text are required." },
       { status: 400 }
