@@ -1,3 +1,4 @@
+import { safeStoryUrl } from "@/lib/story-url";
 import type { CandidateStory } from "@/lib/types";
 
 const ALGOLIA_API = "https://hn.algolia.com/api/v1";
@@ -41,7 +42,7 @@ interface AlgoliaResponse {
 const toCandidate = (hit: AlgoliaHit): CandidateStory => ({
   id: Number.parseInt(hit.objectID, 10),
   title: hit.title ?? "",
-  url: hit.url || null,
+  url: safeStoryUrl(hit.url),
   by: hit.author ?? "",
   time: hit.created_at_i,
   score: hit.points ?? 0,

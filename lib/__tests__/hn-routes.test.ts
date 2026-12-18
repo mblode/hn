@@ -6,10 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/hn-session", () => ({
   getHnSession: () => Promise.resolve("alice&hash"),
+  setHnSession: vi.fn(),
 }));
 
 const { POST: vote } = await import("@/app/api/hn/vote/route");
 const { POST: comment } = await import("@/app/api/hn/comment/route");
+const { POST: login } = await import("@/app/api/hn/login/route");
+const { checkRateLimit } = await import("@/lib/hn-rate-limit");
 const { hnFetchAuthTokens, hnPostComment, hnSubmitStory } =
   await import("@/lib/hn-scraper");
 
@@ -25,9 +28,11 @@ const ITEM_PAGE = `<html><body>
 </body></html>`;
 
 let fetchMock: ReturnType<typeof vi.fn>;
+// One clock for the whole file, so time spent in one test carries over.
+let clock = Date.now();
 
 beforeEach(() => {
-  vi.useFakeTimers();
+  vi.useFakeTimers({ now: clock });
   fetchMock = vi.fn((url: string) =>
     Promise.resolve(
       url.includes("/item?")
@@ -41,6 +46,7 @@ beforeEach(() => {
 afterEach(() => {
   // Move past the rate-limit window so each test starts with a fresh budget.
   vi.advanceTimersByTime(120_000);
+  clock = Date.now();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -89,6 +95,44 @@ describe("POST /api/hn/comment", () => {
     const res = await comment(post(body));
     expect(res.status).toBe(400);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("write rate limits", () => {
+  it("does not spend a write slot on a request the read limit rejects", async () => {
+    for (let i = 0; i < 30; i++) {
+      checkRateLimit("alice&hash", "read");
+    }
+    for (let i = 0; i < 10; i++) {
+      const res = await vote(post({ direction: "up", itemId: 42 }));
+      expect(res.status).toBe(429);
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+    // All ten write slots are still free.
+    for (let i = 0; i < 10; i++) {
+      expect(checkRateLimit("alice&hash", "write").allowed).toBe(true);
+    }
+  });
+});
+
+describe("POST /api/hn/login", () => {
+  const attempt = async (ip: string) => {
+    const res = await login(
+      new Request("http://localhost/api/hn/login", {
+        body: JSON.stringify({ password: "pw", username: "alice" }),
+        headers: { "x-forwarded-for": `${ip}, 10.0.0.1` },
+        method: "POST",
+      })
+    );
+    return res.status;
+  };
+
+  it("limits attempts per client, not for the whole instance", async () => {
+    for (let i = 0; i < 10; i++) {
+      expect(await attempt("203.0.113.1")).toBe(401);
+    }
+    expect(await attempt("203.0.113.1")).toBe(429);
+    expect(await attempt("198.51.100.7")).toBe(401);
   });
 });
 

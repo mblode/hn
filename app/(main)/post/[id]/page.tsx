@@ -5,13 +5,12 @@ import { PostViewer } from "@/components/post-viewer";
 import { fetchItem } from "@/lib/hn-api";
 import { fetchFeed } from "@/lib/hn-live";
 import { fitTitle, SITE_AUTHOR, SITE_URL, TWITTER_HANDLE } from "@/lib/site";
+import { safeStoryUrl } from "@/lib/story-url";
 import type { CandidateStory } from "@/lib/types";
 
 interface PostPageProps {
   params: Promise<{ id: string }>;
 }
-
-const HTTP_URL = /^https?:\/\//;
 
 const toCandidateStory = (item: {
   id: number;
@@ -24,7 +23,7 @@ const toCandidateStory = (item: {
 }): CandidateStory => ({
   id: item.id,
   title: item.title,
-  url: item.url && HTTP_URL.test(item.url) ? item.url : null,
+  url: safeStoryUrl(item.url),
   by: item.user,
   time: item.time,
   score: item.points ?? 0,

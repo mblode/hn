@@ -5,9 +5,10 @@
 import * as fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { checkRateLimit } from "@/lib/hn-rate-limit";
+import { checkRateLimit, rateLimitEntryCount } from "@/lib/hn-rate-limit";
 import { extractDomain, extractKeywords, rankCandidates } from "@/lib/ranking";
 import { asset, BASE_PATH, fitTitle } from "@/lib/site";
+import { safeStoryUrl } from "@/lib/story-url";
 import { classifyTopics } from "@/lib/topics";
 import type { CandidateStory, EventType, UserEvent } from "@/lib/types";
 
@@ -72,18 +73,18 @@ describe("rankCandidates", () => {
     vi.useRealTimers();
   });
 
-  it("returns every story exactly once, for any reading history", () => {
+  it("returns every story exactly once, for any reading history", async () => {
     vi.useFakeTimers({ now: NOW });
-    fc.assert(
+    await fc.assert(
       fc.property(stories, fc.array(event, { maxLength: 60 }), (list, evs) => {
         expect(ids(rankCandidates(list, evs))).toEqual(ids(list));
       })
     );
   });
 
-  it("is deterministic for a fixed clock", () => {
+  it("is deterministic for a fixed clock", async () => {
     vi.useFakeTimers({ now: NOW });
-    fc.assert(
+    await fc.assert(
       fc.property(stories, fc.array(event, { maxLength: 30 }), (list, evs) => {
         const first = rankCandidates(list, evs).map((s) => s.id);
         const second = rankCandidates(list, evs).map((s) => s.id);
@@ -92,9 +93,9 @@ describe("rankCandidates", () => {
     );
   });
 
-  it("does not depend on the order the feed arrived in, without history", () => {
+  it("does not depend on the order the feed arrived in, without history", async () => {
     vi.useFakeTimers({ now: NOW });
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.uniqueArray(story, {
           maxLength: 20,
@@ -113,13 +114,13 @@ describe("rankCandidates", () => {
 });
 
 describe("text helpers never throw", () => {
-  it("extractDomain", () => {
-    fc.assert(
+  it("extractDomain", async () => {
+    await fc.assert(
       fc.property(fc.option(fc.string(), { nil: null }), (url) => {
         extractDomain(url);
       })
     );
-    fc.assert(
+    await fc.assert(
       fc.property(fc.webUrl(), (url) => {
         const domain = extractDomain(url);
         expect(domain?.startsWith("www.")).not.toBe(true);
@@ -127,8 +128,8 @@ describe("text helpers never throw", () => {
     );
   });
 
-  it("extractKeywords keeps only lowercase words of 3+ characters", () => {
-    fc.assert(
+  it("extractKeywords keeps only lowercase words of 3+ characters", async () => {
+    await fc.assert(
       fc.property(fc.string(), (title) => {
         for (const word of extractKeywords(title)) {
           expect(word).toMatch(/^[a-z0-9]{3,}$/);
@@ -137,8 +138,8 @@ describe("text helpers never throw", () => {
     );
   });
 
-  it("classifyTopics always returns at least one topic", () => {
-    fc.assert(
+  it("classifyTopics always returns at least one topic", async () => {
+    await fc.assert(
       fc.property(fc.string(), fc.option(fc.domain()), (title, domain) => {
         expect(
           classifyTopics(title, domain ?? undefined).length
@@ -154,14 +155,14 @@ const hasLoneSurrogate = (value: string) =>
   );
 
 describe("fitTitle", () => {
-  it("does not cut an emoji in half at the limit", () => {
+  it("does not cut an emoji in half at the limit", async () => {
     const fitted = fitTitle(`${"a".repeat(53)}${"😀".repeat(5)}`);
     expect(hasLoneSurrogate(fitted)).toBe(false);
     expect(fitted).toBe(`${"a".repeat(53)}…`);
   });
 
-  it("fits the budget and never splits a character", () => {
-    fc.assert(
+  it("fits the budget and never splits a character", async () => {
+    await fc.assert(
       fc.property(
         fc.oneof(
           fc.string({ maxLength: 200, unit: "grapheme" }),
@@ -186,8 +187,8 @@ describe("fitTitle", () => {
 });
 
 describe("asset", () => {
-  it("prefixes the base path exactly once", () => {
-    fc.assert(
+  it("prefixes the base path exactly once", async () => {
+    await fc.assert(
       fc.property(fc.webPath(), (path) => {
         const value = asset(path.startsWith("/") ? path : `/${path}`);
         expect(value.startsWith(BASE_PATH)).toBe(true);
@@ -202,37 +203,92 @@ describe("checkRateLimit", () => {
     vi.useRealTimers();
   });
 
-  // Model: a list of accepted times per key; a call is allowed when fewer
-  // than the limit fall inside the last minute.
-  it("matches a sliding one-minute window for any sequence of calls", () => {
-    fc.assert(
+  type Bucket = "read" | "write";
+  const LIMIT = { read: 30, write: 10 };
+  const WINDOW = 60_000;
+  // The limiter's state is module-wide, so each run starts well after the
+  // last one ended: earlier runs' entries are all stale by then.
+  let clock = NOW;
+
+  // Model: accepted times per key and bucket. A call is allowed when every
+  // bucket it names has fewer than its limit in the last minute, and then
+  // charges each of them; a refused call charges none. Keys with nothing in
+  // the last two windows must have been swept.
+  it("matches an all-or-nothing sliding window, and forgets idle keys", async () => {
+    await fc.assert(
       fc.property(
         fc.array(
           fc.record({
-            advance: fc.integer({ max: 20_000, min: 0 }),
-            type: fc.constantFrom<"read" | "write">("read", "write"),
+            // Mostly bursts, so the limits are actually reached.
+            advance: fc.oneof(
+              { arbitrary: fc.integer({ max: 300, min: 0 }), weight: 4 },
+              { arbitrary: fc.integer({ max: 30_000, min: 0 }), weight: 1 }
+            ),
+            key: fc.constantFrom("a", "b", "c"),
+            types: fc.constantFrom<[Bucket, ...Bucket[]]>(
+              ["read"],
+              ["write"],
+              ["write", "read"]
+            ),
           }),
-          { maxLength: 120 }
+          { maxLength: 150, minLength: 40 }
         ),
         fc.uuid(),
-        (calls, session) => {
-          vi.useFakeTimers({ now: NOW });
-          const accepted: Record<string, number[]> = { read: [], write: [] };
-          for (const { advance, type } of calls) {
+        (calls, run) => {
+          vi.useFakeTimers({ now: clock });
+          const accepted = new Map<string, number[]>();
+          for (const { advance, key, types } of calls) {
             vi.advanceTimersByTime(advance);
             const now = Date.now();
-            const limit = type === "write" ? 10 : 30;
-            const live = accepted[type].filter((t) => t > now - 60_000);
-            const result = checkRateLimit(session, type);
-            expect(result.allowed).toBe(live.length < limit);
+            const session = `${run}:${key}`;
+            const liveOf = (type: Bucket) =>
+              (accepted.get(`${session}:${type}`) ?? []).filter(
+                (t) => t > now - WINDOW
+              );
+            const full = types.filter((t) => liveOf(t).length >= LIMIT[t]);
+
+            const result = checkRateLimit(session, ...types);
+            expect(result.allowed).toBe(full.length === 0);
             if (result.allowed) {
-              accepted[type] = [...live, now];
+              for (const type of types) {
+                accepted.set(`${session}:${type}`, [...liveOf(type), now]);
+              }
             } else {
-              expect(result.retryAfterMs).toBe(live[0] + 60_000 - now);
+              const waits = full.map((t) => (liveOf(t)[0] ?? 0) + WINDOW - now);
+              expect(result.retryAfterMs).toBe(Math.max(...waits));
               expect(result.retryAfterMs).toBeGreaterThan(0);
             }
+
+            const recent = [...accepted.values()].filter((times) =>
+              times.some((t) => t > now - 2 * WINDOW)
+            ).length;
+            expect(rateLimitEntryCount()).toBeLessThanOrEqual(recent);
           }
+          clock = Date.now() + 10 * WINDOW;
           vi.useRealTimers();
+        }
+      )
+    );
+  });
+});
+
+describe("safeStoryUrl", () => {
+  it("passes only http(s) links, unchanged", async () => {
+    await fc.assert(
+      fc.property(
+        fc.oneof(
+          fc.webUrl(),
+          fc.string(),
+          fc.constantFrom(
+            ["javascript", "alert(1)"].join(":"),
+            "data:,x",
+            "//evil.example"
+          )
+        ),
+        (url) => {
+          const safe = safeStoryUrl(url);
+          expect(safe === null || safe === url).toBe(true);
+          expect(safe !== null).toBe(/^https?:\/\//.test(url));
         }
       )
     );
