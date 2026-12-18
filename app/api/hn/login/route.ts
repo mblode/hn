@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { checkRateLimit } from "@/lib/hn-rate-limit";
+import { checkRateLimit, clientIp } from "@/lib/hn-rate-limit";
 import { hnLogin } from "@/lib/hn-scraper";
 import { setHnSession } from "@/lib/hn-session";
 
@@ -13,7 +13,10 @@ export async function POST(request: Request) {
     );
   }
 
-  const { allowed, retryAfterMs } = checkRateLimit("login", "write");
+  const { allowed, retryAfterMs } = checkRateLimit(
+    `login:${clientIp(request)}`,
+    "write"
+  );
   if (!allowed) {
     return NextResponse.json(
       {

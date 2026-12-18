@@ -46,6 +46,28 @@ describe("searchStories", () => {
     });
   });
 
+  // The same rule as live stories: only http(s) links reach an href.
+  // Built up so the lint rule against script URLs in source stays on.
+  const scriptUrl = ["javascript", "alert(1)"].join(":");
+
+  it.each([scriptUrl, "data:text/html,x", "ftp://example.com"])(
+    "drops the non-http URL %s",
+    async (url) => {
+      vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+        mockResponse({
+          hits: [makeHit({ url })],
+          nbHits: 1,
+          nbPages: 1,
+          page: 0,
+          hitsPerPage: 20,
+        })
+      );
+
+      const result = await searchStories({ query: "test" });
+      expect(result.hits[0]?.url).toBeNull();
+    }
+  );
+
   it("uses search endpoint for relevance sort", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
       mockResponse({

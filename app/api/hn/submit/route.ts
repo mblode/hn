@@ -28,21 +28,13 @@ export async function POST(request: Request) {
     );
   }
 
-  const { allowed, retryAfterMs } = checkRateLimit(session, "write");
+  const { allowed, retryAfterMs } = checkRateLimit(session, "write", "read");
   if (!allowed) {
     return NextResponse.json(
       {
         success: false,
         error: `You're submitting too fast. Try again in ${Math.ceil((retryAfterMs ?? 0) / 1000)}s.`,
       },
-      { status: 429 }
-    );
-  }
-
-  const readLimit = checkRateLimit(session, "read");
-  if (!readLimit.allowed) {
-    return NextResponse.json(
-      { success: false, error: "Rate limited." },
       { status: 429 }
     );
   }

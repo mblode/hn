@@ -6,6 +6,7 @@ import { CommentThread } from "@/components/comment-thread";
 import { Dot } from "@/components/dot";
 import { fetchItem } from "@/lib/hn-api";
 import { extractDomain } from "@/lib/ranking";
+import { safeStoryUrl } from "@/lib/story-url";
 import type { CandidateStory } from "@/lib/types";
 import { formatCount, relativeTime } from "@/lib/utils";
 
@@ -14,8 +15,6 @@ interface PostCardProps {
   onLinkClick?: () => void;
 }
 
-const HTTP_URL = /^https?:\/\//;
-
 export const PostCard = ({ story, onLinkClick }: PostCardProps) => {
   const { data: item } = useQuery({
     queryKey: ["hn-item", story.id],
@@ -23,7 +22,7 @@ export const PostCard = ({ story, onLinkClick }: PostCardProps) => {
   });
 
   const rawUrl = item?.url || story.url;
-  const url = rawUrl && HTTP_URL.test(rawUrl) ? rawUrl : null;
+  const url = safeStoryUrl(rawUrl);
   const content = item?.content;
   const domain = extractDomain(url);
 

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { checkRateLimit } from "@/lib/hn-rate-limit";
+import { checkRateLimit, rateLimitEntryCount } from "@/lib/hn-rate-limit";
 
 describe("hn-rate-limit", () => {
   beforeEach(() => {
@@ -56,5 +56,27 @@ describe("hn-rate-limit", () => {
     }
     expect(checkRateLimit("sess-g", "write").allowed).toBe(false);
     expect(checkRateLimit("sess-g", "read").allowed).toBe(true);
+  });
+
+  it("consumes nothing when any of the checked buckets is full", () => {
+    for (let i = 0; i < 30; i++) {
+      checkRateLimit("sess-h", "read");
+    }
+    expect(checkRateLimit("sess-h", "write", "read").allowed).toBe(false);
+    for (let i = 0; i < 10; i++) {
+      expect(checkRateLimit("sess-h", "write").allowed).toBe(true);
+    }
+  });
+
+  it("forgets keys once their window has passed", () => {
+    // Past every entry the earlier tests left.
+    vi.setSystemTime(Date.now() + 10 * 60_000);
+    for (let i = 0; i < 1000; i++) {
+      checkRateLimit(`ip-${i}`, "write");
+    }
+    expect(rateLimitEntryCount()).toBeGreaterThanOrEqual(1000);
+    vi.advanceTimersByTime(61_000);
+    checkRateLimit("ip-new", "write");
+    expect(rateLimitEntryCount()).toBe(1);
   });
 });
