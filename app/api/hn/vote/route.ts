@@ -14,9 +14,20 @@ export async function POST(request: Request) {
   }
 
   const body = await request.json().catch(() => null);
-  if (!(body?.itemId && body?.direction)) {
+  // Both go into HN URLs and a selector, so accept only what the client sends.
+  if (
+    !(
+      Number.isSafeInteger(body?.itemId) &&
+      body.itemId > 0 &&
+      (body.direction === "up" || body.direction === "down")
+    )
+  ) {
     return NextResponse.json(
-      { success: false, error: "itemId and direction are required." },
+      {
+        success: false,
+        error:
+          "itemId (a positive integer) and direction (up or down) are required.",
+      },
       { status: 400 }
     );
   }

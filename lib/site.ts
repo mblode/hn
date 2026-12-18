@@ -86,14 +86,24 @@ const MAX_TITLE_LENGTH = 60;
  * with an ellipsis; a title that already fits is returned untouched, including
  * a genuinely short one.
  */
+// The first half of an astral character's UTF-16 pair. Tested on the string
+// unit itself: codePointAt would read the whole pair and hide the split.
+const HIGH_SURROGATE = /[\uD800-\uDBFF]/;
+
 export const fitTitle = (title: string): string => {
   const budget = MAX_TITLE_LENGTH - ` | ${SITE_NAME}`.length;
   if (title.length <= budget) {
     return title;
   }
 
-  // One character of the budget goes to the ellipsis itself.
-  const clipped = title.slice(0, budget - 1);
+  // One character of the budget goes to the ellipsis itself. Back off one
+  // unit rather than cut an astral character (an emoji) in half, which would
+  // leave a lone surrogate that renders as a replacement character.
+  let end = budget - 1;
+  if (HIGH_SURROGATE.test(title[end - 1] ?? "")) {
+    end -= 1;
+  }
+  const clipped = title.slice(0, end);
   const lastSpace = clipped.lastIndexOf(" ");
   const head = lastSpace > 0 ? clipped.slice(0, lastSpace) : clipped;
 

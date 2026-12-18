@@ -10,7 +10,7 @@ import { SITE_NAME, SITE_ORIGIN, SITE_URL } from "@/lib/site";
  * Matthew Blode and a second website on one domain. Contract:
  * blode-co/apps/web/.claude/knowledge/zone-conventions.md
  */
-export const schemaId = {
+const schemaId = {
   breadcrumb: `${SITE_URL}/#breadcrumb`,
   organization: `${SITE_ORIGIN}/#organization`,
   person: `${SITE_ORIGIN}/#person`,

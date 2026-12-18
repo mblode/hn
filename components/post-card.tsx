@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { CommentThread } from "@/components/comment-thread";
 import { Dot } from "@/components/dot";
 import { fetchItem } from "@/lib/hn-api";
+import { extractDomain } from "@/lib/ranking";
 import type { CandidateStory } from "@/lib/types";
 import { formatCount, relativeTime } from "@/lib/utils";
 
@@ -14,18 +15,6 @@ interface PostCardProps {
 }
 
 const HTTP_URL = /^https?:\/\//;
-const WWW_PREFIX = /^www\./;
-
-const extractDomain = (url: string | null): string | null => {
-  if (!url) {
-    return null;
-  }
-  try {
-    return new URL(url).hostname.replace(WWW_PREFIX, "");
-  } catch {
-    return null;
-  }
-};
 
 export const PostCard = ({ story, onLinkClick }: PostCardProps) => {
   const { data: item } = useQuery({
