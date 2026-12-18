@@ -27,6 +27,9 @@ React Compiler is enabled, via the Rust port that ships with Turbopack
 - `npm run fix` — auto-fix lint/format via ultracite
 - `npm run check-types` — TypeScript type checking
 - `npm run knip` — find unused files, exports, and dependencies
+- `npm run verify` — the merge gate: check, check-types, knip and test. CI
+  (`.github/workflows/ci.yml`) runs exactly this. lefthook runs check-types and
+  knip on pre-commit and the tests on pre-push.
 - `npm run download-hn` — fetch HN data (`scripts/download-hn.ts`)
 - `npm run process-candidates` — process candidate stories (`scripts/process-candidates.ts`)
 

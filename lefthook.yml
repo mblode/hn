@@ -17,3 +17,14 @@ pre-commit:
       # reformatting files the change never touched.
       run: npx ultracite fix {staged_files}
       stage_fixed: true
+    # Whole-repo checks: a type error or a newly dead export can come from a
+    # file the commit never touched. Each takes about 5 seconds.
+    - name: check-types
+      run: npm run check-types
+    - name: knip
+      run: npm run knip
+
+pre-push:
+  jobs:
+    - name: test
+      run: npm test
